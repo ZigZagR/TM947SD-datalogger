@@ -13,9 +13,11 @@ from .models import Snapshot
 class Manager:
     """O controlador da interface é o único escritor da lista de aparelhos."""
 
-    def __init__(self, config: Config, source: Source, path: Path | None = None):
+    def __init__(self, config: Config, source: Source, path: Path | None = None,
+                 excluded: frozenset[str] = frozenset()):
         self.lock = threading.Lock()
         self.path = path
+        self.excluded = excluded
         self.source = source
         self.devices: dict[str, Device] = {}
         self.config = config
@@ -26,7 +28,7 @@ class Manager:
     def apply(self, config: Config, save: bool = True) -> None:
         if save and self.path:
             config.save(self.path)
-        active = {d.id: d for d in config.devices if d.enabled}
+        active = {d.id: d for d in config.devices if d.enabled and d.id not in self.excluded}
         with self.lock:
             retired = {k: d for k, d in self.devices.items()
                        if k not in active or active[k].port != d.config.port}

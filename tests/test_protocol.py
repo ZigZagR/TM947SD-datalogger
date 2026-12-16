@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from tm947sd_logger import FrameParser, encode_frame, is_open_probe, try_parse_window
+from tm947sd.protocol import FrameParser, encode_frame, is_open_probe, try_parse_window
 
 # Quadros observados na saída de 16 bytes, inclusive sonda aberta em T2.
 ACTIVE = b"\x0241010100000245\r"
