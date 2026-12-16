@@ -1,6 +1,8 @@
 from __future__ import annotations
 import csv
 import os
+import threading
+from .ingredients import convert_temp
 from datetime import datetime
 from pathlib import Path
 from .models import CHANNELS
@@ -10,7 +12,10 @@ SHEET_SUMMARY = "Summary"
 HDR_TIME = "Date/Time"
 SHEET_LOG = "Log"
 
-def export_xlsx(csv_path: Path) -> Path:
+CSV_LOCK = threading.Lock()
+
+
+def export_xlsx(csv_path: Path, label: str = "") -> Path:
     """Build a formatted .xlsx (table + chart + summary) from a CSV log."""
     from openpyxl import Workbook
     from openpyxl.chart import Reference, ScatterChart, Series
@@ -19,14 +24,15 @@ def export_xlsx(csv_path: Path) -> Path:
     from openpyxl.utils import get_column_letter
     from openpyxl.utils.datetime import to_excel
 
-    with open(csv_path, newline="", encoding="utf-8") as f:
+    with CSV_LOCK, open(csv_path, newline="", encoding="utf-8-sig") as f:
         rows = list(csv.reader(f))
     if not rows:
         raise ValueError(f"CSV vazio: {csv_path}")
 
     header = rows[0]
     data = rows[1:]
-    has_ing_cols = len(header) >= 10
+    has_ing_cols = len(header) >= 10 or any(len(r) >= 10 for r in data)
+    label = label or csv_path.parent.name
     unit = next((r[5] for r in reversed(data) if len(r) > 5 and r[5]), "")
     suffix = f" ({unit})" if unit else ""
 
@@ -51,12 +57,17 @@ def export_xlsx(csv_path: Path) -> Path:
         for i, c in enumerate(CHANNELS, start=1):
             cell = r[i] if i < len(r) else ""
             if cell != "":
-                vals.append(float(cell))
+                value = float(cell)
+                if len(r) > 5 and r[5] in ("°C", "°F") and unit in ("°C", "°F"):
+                    value = convert_temp(value, r[5], unit)
+                vals.append(value)
                 has_data[c] = True
             else:
                 vals.append(None)
         ing_vals = [r[5 + c] if len(r) > 5 + c else "" for c in CHANNELS] if has_ing_cols else []
         ws.append([ts] + vals + ing_vals)
+        for col in range(6, 6 + len(ing_vals)):
+            ws.cell(len(timestamps) + 1, col).data_type = "s"
 
     n = ws.max_row
     total_cols = len(out_headers)
@@ -83,7 +94,7 @@ def export_xlsx(csv_path: Path) -> Path:
     if n > 1 and any(has_data.values()):
         chart = ScatterChart()
         chart.scatterStyle = "line"
-        chart.title = "Temperature"
+        chart.title = f"Temperatura · {label}"
         chart.height, chart.width = 12, 26
         chart.y_axis.title = unit or "Temp"
         chart.x_axis.title = "Horário"
@@ -114,7 +125,7 @@ def export_xlsx(csv_path: Path) -> Path:
         ws.add_chart(chart, "K2" if has_ing_cols else "H2")
 
     sm = wb.create_sheet(SHEET_SUMMARY)
-    sm.append(["Channel", "Samples", "Min", "Average", "Max"])
+    sm.append(["Canal", "Amostras", "Mínimo", "Média", "Máximo"])
     for c in CHANNELS:
         col = get_column_letter(c + 1)
         rng = f"{SHEET_LOG}!{col}2:{col}{max(n, 2)}"
@@ -134,14 +145,17 @@ def export_xlsx(csv_path: Path) -> Path:
             cell.number_format = "0.0"
     for col in "ABCDE":
         sm.column_dimensions[col].width = 14
+    sm["A7"] = "Aparelho"
+    sm["B7"] = label
+    sm["B7"].data_type = "s"
 
     out = csv_path.with_suffix(".xlsx")
     tmp = csv_path.with_name(csv_path.stem + ".tmp.xlsx")
-    wb.save(tmp)
     try:
+        wb.save(tmp)
         os.replace(tmp, out)
-    except PermissionError:
+    finally:
+        wb.close()
         tmp.unlink(missing_ok=True)
-        raise
     return out
 
