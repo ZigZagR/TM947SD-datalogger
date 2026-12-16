@@ -3,9 +3,12 @@ import threading
 import tkinter as tk
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from tm947sd.cli import build_parser, setup
 from tm947sd.gui import Dashboard
+from tm947sd.history import History
+from tm947sd.models import Ingredient
 from tm947sd.ingredients import create_sample_ingredients_xlsx
 from tm947sd.storage import Recorder
 
@@ -56,3 +59,20 @@ class DashboardTests(unittest.TestCase):
         save = next(w for w in dialog.winfo_children() if isinstance(w, tk.Button) and w["text"] == "Salvar")
         save.invoke()
         self.assertEqual(len(dashboard.panels), 3)
+        dashboard.catalog["Teste"] = Ingredient("Teste", "A", 0, 1, -1, 2, 3)
+        dashboard.select("tm01", 1, "Teste")
+        with patch.object(dashboard.root, "bell") as sound:
+            dashboard.tick()
+            sound.assert_called_once()
+            dashboard.mute()
+            dashboard.tick()
+            sound.assert_called_once()
+        with patch("tm947sd.gui.simpledialog.askstring", return_value="L-01"):
+            dashboard.toggle_lot("tm01", 1)
+        dashboard.rebuild("tm02")
+        dashboard.toggle_lot("tm01", 1, interrupted=True)
+        history = History(dashboard.root, root)
+        history.kind.current(1)
+        history.refresh()
+        self.assertEqual(len(history.table.get_children()), 2)
+        history.destroy()

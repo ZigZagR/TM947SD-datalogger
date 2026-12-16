@@ -51,6 +51,16 @@ class DeviceConfig:
     name: str
     port: str
     enabled: bool = True
+    names: tuple[str, ...] = ("", "", "", "")
+    ingredients: tuple[str, ...] = ("", "", "", "")
+
+    def __post_init__(self):
+        for field in ("names", "ingredients"):
+            values = getattr(self, field)
+            if (not isinstance(values, (list, tuple)) or len(values) != len(CHANNELS)
+                    or not all(isinstance(v, str) for v in values)):
+                raise ValueError("Informe quatro nomes ou ingredientes por aparelho")
+            object.__setattr__(self, field, tuple(values))
 
 
 @dataclass(frozen=True)

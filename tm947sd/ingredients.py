@@ -11,6 +11,7 @@ NO_INGREDIENT_LABEL = "-- Sem ingrediente --"
 # Paleta com contraste alto para leitura em ambiente fabril
 BAND_OFF = BandStyle("DESLIGADO", "DESLIGADO / AMBIENTE", "#E5E7EB", "#1F2937", "#4B5563", "#CBD5E1")
 BAND_NONE = BandStyle("SEM_ING", "SELECIONE UM INGREDIENTE", "#F3F4F6", "#111827", "#4B5563", "#CBD5E1")
+BAND_UNKNOWN = BandStyle("UNIDADE", "UNIDADE DESCONHECIDA", "#E5E7EB", "#1F2937", "#4B5563", "#CBD5E1")
 BAND_COLD = BandStyle("FRIO", "FRIO", "#1D4ED8", "#FFFFFF", "#DBEAFE", "#1E40AF")
 BAND_OK = BandStyle("OK", "OK", "#15803D", "#FFFFFF", "#DCFCE7", "#166534")
 BAND_WARN = BandStyle("ATENCAO", "ATENÇÃO P/ QUENTE", "#FACC15", "#111827", "#422006", "#CA8A04")
@@ -63,7 +64,9 @@ def classify_temp(value: float | None, unit: str, ing: Ingredient | None) -> Ban
     if ing is None:
         return BAND_NONE
 
-    v = convert_temp(value, unit, ing.unit) if unit in ("°C", "°F") else value
+    if unit not in ("°C", "°F"):
+        return BAND_UNKNOWN
+    v = convert_temp(value, unit, ing.unit)
 
     if ing.ambiente_max is not None and ing.ambiente_max < ing.min_temp and v <= ing.ambiente_max:
         return BAND_OFF

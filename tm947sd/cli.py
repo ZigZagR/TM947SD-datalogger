@@ -19,6 +19,7 @@ from .device import serial_chunks
 from .excel import export_xlsx
 from .ingredients import DEFAULT_INGREDIENTS_XLSX, create_sample_ingredients_xlsx
 from .manager import Manager
+from .instance import AlreadyRunning, exclusive
 from .models import CHANNELS, DeviceConfig, Reading
 from .protocol import FrameParser
 from .simulator import simulate
@@ -87,11 +88,21 @@ def console(manager: Manager, recorder: Recorder, stop: threading.Event) -> None
 def cmd_run(args: argparse.Namespace) -> None:
     if not math.isfinite(args.duration) or args.duration < 0:
         raise ValueError("Duração inválida")
-    manager = setup(args)
     root = Path(args.outdir)
     if args.simulate:
         root /= "simulacao"
-    root.mkdir(parents=True, exist_ok=True)
+    try:
+        with exclusive(root):
+            monitor(args, root)
+    except AlreadyRunning as exc:
+        if not args.gui:
+            raise ValueError(str(exc)) from exc
+        from tkinter import messagebox
+        messagebox.showinfo("TM947SD", str(exc))
+
+
+def monitor(args: argparse.Namespace, root: Path) -> None:
+    manager = setup(args)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
                         handlers=[RotatingFileHandler(root / "app.log", maxBytes=2_000_000,
                                                       backupCount=3, encoding="utf-8")])

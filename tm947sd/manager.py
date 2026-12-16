@@ -3,11 +3,12 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from .config import Config
 from .device import Device, Source
-from .models import Snapshot
+from .models import CHANNELS, Snapshot
 
 
 class Manager:
@@ -24,6 +25,12 @@ class Manager:
 
     def start(self) -> None:
         self.apply(self.config, save=False)
+
+    def select(self, key: str, channel: int, name: str) -> None:
+        spec = self.devices[key].config
+        values = list(spec.ingredients)
+        values[channel - 1] = name
+        self.apply(self.config.edit(replace(spec, ingredients=tuple(values))))
 
     def apply(self, config: Config, save: bool = True) -> None:
         if save and self.path:
@@ -42,11 +49,12 @@ class Manager:
             self.config = config
             for key, spec in active.items():
                 if key in self.devices:
-                    self.devices[key].config = spec
+                    device = self.devices[key]
+                    with device.lock:
+                        device.config = spec
+                        device.selected.update(zip(CHANNELS, spec.ingredients))
                     continue
                 d = Device(spec, self.source)
-                if key in retired:
-                    d.selected.update(retired[key].selected)
                 d.thread.start()
                 self.devices[key] = d
                 logging.info("Iniciado %s em %s", key, spec.port)

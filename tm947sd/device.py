@@ -30,7 +30,7 @@ class Device:
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.read, name=config.id)
         self.latest: dict[int, tuple[Reading | None, float]] = {}
-        self.selected = {ch: "" for ch in CHANNELS}
+        self.selected = dict(zip(CHANNELS, config.ingredients))
         self.error = self.last_frame = ""
         self.frames = self.dropped = 0
         self.connected = False

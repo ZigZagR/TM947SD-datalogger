@@ -3,16 +3,19 @@ from __future__ import annotations
 import argparse
 import logging
 import threading
+import time
 import tkinter as tk
 from dataclasses import replace
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 
 from serial.tools import list_ports
 
 from .ingredients import (DEFAULT_INGREDIENTS_XLSX, NO_INGREDIENT_LABEL, classify_temp,
                           create_sample_ingredients_xlsx, load_ingredients_xlsx)
 from .manager import Manager
+from .history import History
+from .process import Process, WINDOW, clock
 from .models import CHANNELS, DeviceConfig, Ingredient, Snap, Snapshot
 from .storage import Recorder
 
@@ -35,15 +38,53 @@ def button(parent, text, command, primary=False):
                      activebackground="#B8F3E7", activeforeground=BG)
 
 
+def plot(canvas: tk.Canvas, process: Process, color: str):
+    canvas.delete("all")
+    values = [v for _, v in process.points if v is not None]
+    if not values:
+        return
+    w, h = canvas.winfo_width(), canvas.winfo_height()
+    low, high = min(values), max(values)
+    if process.ingredient:
+        low = min(low, process.ingredient.min_temp)
+        high = max(high, process.ingredient.max_temp)
+    scale = (h - 8) / max(1, high - low)
+    def y(value):
+        return h - 4 - (value - low) * scale
+    if process.ingredient:
+        canvas.create_rectangle(0, y(process.ingredient.max_temp), w, y(process.ingredient.min_temp),
+                                fill="#23483F", outline="")
+    end = process.points[-1][0]
+    span = min(WINDOW, max(30, end - process.points[0][0]))
+    line = []
+    for stamp, value in process.points:
+        if value is None:
+            if len(line) >= 4:
+                canvas.create_line(*line, fill=color, width=2)
+            line = []
+        else:
+            line.extend([w-5 - (end-stamp)*(w-10)/span, y(value)])
+    if len(line) >= 4:
+        canvas.create_line(*line, fill=color, width=2)
+    if line:
+        x, last = line[-2:]
+        canvas.create_oval(x-3, last-3, x+3, last+3, fill=color, outline="")
+    canvas.create_text(4, 2, anchor="nw", fill=MUTED, text=f"−{int(span)}s", font=("Segoe UI", 8))
+
+
 class Card(tk.Frame):
-    def __init__(self, parent, channel: int, selected: str, select, large: bool):
+    def __init__(self, parent, channel: int, selected: str, select, large: bool, toggle):
         super().__init__(parent, padx=12, pady=10)
-        self.title = label(self, f"T{channel}", 11, bold=True, anchor="w")
+        self.title = label(self, f"T{channel}", 11, bold=True, anchor="w", width=1)
         self.title.pack(fill="x")
-        self.value = label(self, size=42 if large else 24, bold=True)
+        self.value = label(self, size=32 if large else 22, bold=True)
         self.value.pack(expand=True)
         self.status = label(self, size=10, bold=True)
         self.status.pack()
+        self.graph = tk.Canvas(self, bg=BG, height=56 if large else 38, width=1, highlightthickness=0)
+        self.graph.pack(fill="x", pady=3)
+        self.stats = label(self, size=9)
+        self.stats.pack(fill="x")
         self.details = label(self, wraplength=360) if large else None
         if self.details:
             self.details.pack(pady=4)
@@ -53,20 +94,33 @@ class Card(tk.Frame):
         self.combo.bind("<<ComboboxSelected>>", lambda _: select(
             "" if self.combo.get() == NO_INGREDIENT_LABEL else self.combo.get()))
         self.combo.bind("<MouseWheel>", lambda _: "break")
+        self.lot_button = button(self, "Iniciar lote", toggle)
+        self.lot_button.pack(fill="x", pady=(5, 0))
         self.previous = None
 
-    def render(self, s: Snap, ingredient: Ingredient | None):
-        current = (s.value, s.decimals, s.unit, s.opened, ingredient)
+    def render(self, s: Snap, p: Process):
+        ingredient = p.ingredient
+        peak = "—" if p.peak is None else f"{p.peak:.1f} {p.unit}".replace(".", ",")
+        self.stats.configure(text=f"Máx. {peak}   ·   {p.trend()}\nIdeal contínuo  {clock(p.streak)}")
+        plot(self.graph, p, "#FF9A83" if p.alarm else ACCENT)
+        current = (s.value, s.decimals, s.unit, s.opened, ingredient, p.lot, p.muted)
         if self.previous == current:
             return
         self.previous = current
+        self.combo.configure(state="disabled" if p.lot else "readonly")
+        self.lot_button.configure(text=f"Finalizar · {p.lot}" if p.lot else "Iniciar lote", width=1,
+                                  state="normal" if p.lot or (ingredient and p.points[-1][1] is not None)
+                                  else "disabled")
         style = classify_temp(s.value, s.unit, ingredient)
+        self.stats.configure(bg=style.bg, fg=style.sub_fg)
         self.configure(bg=style.bg)
         self.title.configure(bg=style.bg, fg=style.sub_fg)
         value = "—" if s.value is None else f"{s.value:.{s.decimals}f} {s.unit}".replace(".", ",")
         status = style.label if s.value is not None else ("SEM SENSOR" if s.opened else "SEM DADOS")
         self.value.configure(bg=style.bg, fg=style.fg, text=value)
-        self.status.configure(bg=style.bg, fg=style.sub_fg, text=status)
+        if s.ingredient and ingredient is None and s.value is not None:
+            status = "INGREDIENTE AUSENTE"
+        self.status.configure(bg=style.bg, fg=style.sub_fg, text=status + (" · MUDO" if p.muted else ""))
         if self.details:
             text = ""
             if ingredient:
@@ -84,7 +138,8 @@ class Panel(tk.Frame):
         self.spec = spec
         head = tk.Frame(self, bg=PANEL)
         head.pack(fill="x")
-        button(head, "Editar", lambda: app.edit(spec)).pack(side="right")
+        button(head, "Editar", lambda: app.edit(next(d for d in app.manager.config.devices
+                                                   if d.id == spec.id))).pack(side="right")
         self.cards = {}
         device = app.manager.devices.get(spec.id)
         if device:
@@ -101,7 +156,10 @@ class Panel(tk.Frame):
             grid.columnconfigure(n, weight=1, uniform="cols")
             grid.rowconfigure(n, weight=1, uniform="rows")
         for ch in CHANNELS:
-            card = Card(grid, ch, device.selected[ch], lambda name, c=ch: device.select(c, name), large)
+            card = Card(grid, ch, device.selected[ch], lambda name, c=ch: app.select(spec.id, c, name),
+                        large, lambda c=ch: app.toggle_lot(spec.id, c))
+            if spec.names[ch-1]:
+                card.title.configure(text=f"T{ch} · {spec.names[ch-1]}")
             card.combo.configure(values=[NO_INGREDIENT_LABEL, *app.catalog])
             card.grid(row=(ch-1)//2, column=(ch-1)%2, sticky="nsew", padx=3, pady=3)
             self.cards[ch] = card
@@ -114,7 +172,7 @@ class Panel(tk.Frame):
                             f"   ·   Leitura {view.last_frame or '—'}",
                             fg=ACCENT if view.connected else "#FFCB78")
         for ch, sample in view.channels.items():
-            self.cards[ch].render(sample, self.app.catalog.get(sample.ingredient))
+            self.cards[ch].render(sample, self.app.processes[view.device.id, ch])
         last, error = self.app.recorder.status(view.device.id)
         message = "  ·  ".join(filter(None, (view.error, error)))
         self.footer.configure(text=message or f"CSV {last}   ·   {view.frames} quadros   ·   {view.dropped} bytes descartados",
@@ -129,6 +187,7 @@ class Dashboard:
         self.path = Path(args.ingredients)
         self.catalog: dict[str, Ingredient] = {}
         self.panels: dict[str, Panel] = {}
+        self.processes: dict[tuple[str, int], Process] = {}
         self.focus = None
         self.root = root = tk.Tk()
         root.title("TM947SD · Monitoramento")
@@ -136,7 +195,7 @@ class Dashboard:
         root.geometry(f"{min(1320, root.winfo_screenwidth()-40)}x{min(850, root.winfo_screenheight()-90)}")
         root.minsize(600, 400)
         root.attributes("-fullscreen", args.fullscreen)
-        root.protocol("WM_DELETE_WINDOW", self.stop.set)
+        root.protocol("WM_DELETE_WINDOW", self.request_close)
         root.bind("<F11>", self.fullscreen)
         root.bind("<Escape>", lambda _: root.attributes("-fullscreen", False))
         bar = tk.Frame(root, bg=BG)
@@ -145,6 +204,12 @@ class Dashboard:
         label(bar, "SIMULAÇÃO" if args.simulate else "MONITORAMENTO", 10, ACCENT, True).pack(side="left", padx=12)
         button(bar, "+ Adicionar", self.edit, True).pack(side="right")
         button(bar, "Tela cheia", self.fullscreen).pack(side="right", padx=6)
+        button(bar, "Histórico", lambda: History(root, recorder.root)).pack(side="right")
+        self.alarm_bar = tk.Frame(root, bg="#861F30", padx=10, pady=4)
+        self.alarm_text = label(self.alarm_bar, bold=True, anchor="w", justify="left")
+        self.mute_button = button(self.alarm_bar, "Silenciar", self.mute)
+        self.mute_button.pack(side="right")
+        self.alarm_text.pack(side="left", fill="x", expand=True)
         footer = tk.Frame(root, bg=BG)
         footer.pack(side="bottom", fill="x", padx=16, pady=10)
         button(footer, "Recarregar ingredientes", self.reload).pack(side="right")
@@ -169,6 +234,14 @@ class Dashboard:
     def fullscreen(self, event=None):
         self.root.attributes("-fullscreen", not self.root.attributes("-fullscreen"))
 
+    def select(self, key, channel, name):
+        try:
+            self.manager.select(key, channel, name)
+            self.processes.pop((key, channel), None)
+        except OSError as exc:
+            self.rebuild(self.focus)
+            messagebox.showerror("Não foi possível salvar", str(exc), parent=self.root)
+
     def reload(self, initial=False):
         try:
             if initial and self.path == Path(DEFAULT_INGREDIENTS_XLSX) and not self.path.exists():
@@ -183,10 +256,10 @@ class Dashboard:
             return
         self.catalog = catalog
         self.notice.configure(text=f"{len(catalog)} ingredientes  ·  {self.path.name}", fg=MUTED)
-        for device in self.manager.devices.values():
-            for ch, name in device.selected.items():
-                if name and name not in catalog:
-                    device.select(ch, "")
+        missing = {name for spec in self.manager.config.devices for name in spec.ingredients
+                   if name and name not in catalog}
+        if missing:
+            self.notice.configure(text="Sem faixas para " + ", ".join(sorted(missing)), fg="#FFB5A8")
         if not initial:
             self.rebuild(self.focus)
 
@@ -206,6 +279,7 @@ class Dashboard:
 
     def layout(self, event=None):
         width = max(1, self.canvas.winfo_width())
+        self.alarm_text.configure(wraplength=max(300, width-185))
         self.canvas.itemconfigure(self.window, width=width)
         n = max(1, min(len(self.panels), width // 540))
         for i in range(max(n, self.columns)):
@@ -215,6 +289,9 @@ class Dashboard:
             panel.grid(row=i//n, column=i%n, sticky="nsew", padx=6, pady=6)
 
     def edit(self, spec: DeviceConfig | None = None):
+        if spec and any(k == spec.id and p.lot for (k, _), p in self.processes.items()):
+            messagebox.showinfo("Lote em andamento", "Finalize os lotes deste aparelho antes de editá-lo.")
+            return
         cfg = self.manager.config
         dialog = tk.Toplevel(self.root, bg=PANEL, padx=20, pady=18)
         dialog.title("Editar termômetro" if spec else "Adicionar termômetro")
@@ -230,6 +307,15 @@ class Dashboard:
         ports = [port.get()] if self.simulated else [p.device for p in list_ports.comports()]
         ttk.Combobox(dialog, values=ports, textvariable=port,
                      state="disabled" if self.simulated else "normal").pack(fill="x", pady=5)
+        label(dialog, "Nomes dos canais (opcional)").pack(anchor="w", pady=(8, 3))
+        names = []
+        for ch in CHANNELS:
+            row = tk.Frame(dialog, bg=PANEL)
+            row.pack(fill="x", pady=2)
+            label(row, f"T{ch}").pack(side="left", padx=(0, 8))
+            field = tk.StringVar(value=spec.names[ch-1] if spec else "")
+            names.append(field)
+            ttk.Entry(row, textvariable=field).pack(fill="x")
         tk.Checkbutton(dialog, text="Ativo", variable=enabled, bg=PANEL, fg=WHITE,
                        selectcolor=BG, activebackground=PANEL, activeforeground=WHITE).pack(anchor="w")
 
@@ -243,8 +329,11 @@ class Dashboard:
                     new = cfg if spec else cfg.add(name.get(), port.get())
                     device = spec or new.devices[-1]
                     new = new.edit(replace(device, name=name.get().strip(), port=port.get().strip(),
-                                           enabled=enabled.get()))
+                                           enabled=enabled.get(), names=tuple(n.get().strip() for n in names)))
                 self.manager.apply(new)
+                if spec and (remove or not enabled.get() or spec.port != port.get().strip()):
+                    for ch in CHANNELS:
+                        self.processes.pop((spec.id, ch), None)
             except (ValueError, OSError) as exc:
                 messagebox.showerror("Cadastro", str(exc), parent=dialog)
                 return
@@ -255,15 +344,85 @@ class Dashboard:
         if spec:
             button(dialog, "Remover", lambda: save(True)).pack(side="left", pady=(14, 0))
 
+    def mute(self):
+        for p in self.processes.values():
+            if p.alarm:
+                p.muted = True
+
+    def toggle_lot(self, key, ch, interrupted=False):
+        device = self.manager.devices[key].config
+        p = self.processes.get((key, ch))
+        if p is None:
+            return
+        lot = ""
+        event = "Interrompido" if interrupted else "Fim"
+        if not p.lot:
+            lot = simpledialog.askstring("Iniciar lote", f"{device.name} · T{ch} · Nome ou código do lote",
+                                         parent=self.root)
+            if not lot:
+                return
+            event = "Início"
+        elif not interrupted and not messagebox.askyesno("Finalizar lote", f"Finalizar {p.lot}?", parent=self.root):
+            return
+        try:
+            p.record(self.recorder.root / key, ch, device.names[ch-1], event,
+                     time.monotonic(), lot.strip())
+        except (OSError, ValueError) as exc:
+            logging.exception("Falha no registro do lote")
+            if not interrupted:
+                messagebox.showerror("Registro de lote", str(exc), parent=self.root)
+                return
+            raise
+        if key in self.panels:
+            self.panels[key].cards[ch].combo.configure(state="disabled" if p.lot else "readonly")
+
+    def request_close(self):
+        if any(p.lot for p in self.processes.values()) and not messagebox.askyesno(
+                "Lotes ativos", "Fechar e registrar os lotes ativos como interrompidos?", parent=self.root):
+            return
+        self.stop.set()
+
     def tick(self):
         if self.stop.is_set():
+            for (key, ch), p in self.processes.items():
+                if p.lot:
+                    try:
+                        self.toggle_lot(key, ch, interrupted=True)
+                    except (OSError, ValueError) as exc:
+                        if not messagebox.askyesno("Falha ao gravar", f"{exc}\nSair sem gravar o fim do lote?"):
+                            self.stop.clear()
+                            self.root.after(400, self.tick)
+                            return
             self.root.destroy()
             return
         views = self.manager.snapshots()
+        now = time.monotonic()
+        alarms = []
+        ring = False
         for view in views:
+            for ch, sample in view.channels.items():
+                key = view.device.id, ch
+                if key not in self.processes:
+                    self.processes[key] = Process()
+                process = self.processes[key]
+                process.update(now, sample, self.catalog.get(sample.ingredient))
+                if process.alarm:
+                    alarms.append(f"{view.device.name} T{ch} · {process.code.replace('_', ' ')}")
+                    ring |= process.sound_due(now)
             panel = self.panels.get(view.device.id)
             if panel:
                 panel.render(view)
+        if ring:
+            self.root.bell()
+        if alarms:
+            audible = any(p.alarm and not p.muted for p in self.processes.values())
+            self.mute_button.configure(text="Silenciar" if audible else "Silenciado",
+                                       state="normal" if audible else "disabled")
+            self.alarm_text.configure(text="     |     ".join(alarms))
+            if not self.alarm_bar.winfo_manager():
+                self.alarm_bar.pack(fill="x", before=self.canvas, padx=16, pady=(0, 6))
+        else:
+            self.alarm_bar.pack_forget()
         connected = sum(v.connected for v in views)
         active = sum(s.value is not None for v in views for s in v.channels.values())
         self.overview.configure(text=f"{connected}/{len(views)} conectados   ·   {active} sensores ativos")

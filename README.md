@@ -44,7 +44,22 @@ O arquivo local `config.json` guarda nome, porta, estado ativo e identificador. 
 | `--outdir` | logs | Pasta de registros |
 | `--ingredients` | ingredientes.xlsx | Catálogo compartilhado pela janela |
 
-Os três intervalos ficam salvos quando informados em modo real. A simulação não lê nem altera o cadastro real. As seleções por canal valem para a sessão. No terminal, os campos de ingrediente ficam em branco.
+Os três intervalos ficam salvos quando informados em modo real. Use **Editar** para dar nomes aos canais. Os nomes e os ingredientes selecionados ficam salvos por aparelho em `config.json`. O terminal também registra os ingredientes salvos. A simulação não lê nem altera o cadastro real. Uma segunda instância não pode gravar na mesma pasta.
+
+## Painel de processo e alarmes
+
+Cada canal mostra até cinco minutos de leituras. A faixa sombreada indica o intervalo ideal e uma interrupção da linha indica ausência de leitura. A tendência compara os últimos dez segundos, considerando estável uma variação inferior a 0,5 °C ou 0,9 °F. O cronômetro de tempo ideal contínuo volta a zero ao sair da faixa ou perder a leitura. A máxima e o gráfico reiniciam ao mudar o ingrediente ou iniciar um lote.
+
+Com a janela aberta, o alerta soa ao entrar em **Muito quente** ou **Queimado** e se repete a cada dez segundos. **Silenciar** interrompe o som dos alertas atuais, mantendo o aviso visual. Uma nova faixa de alarme ou outro canal em alerta volta a tocar, mesmo quando você amplia um aparelho diferente. O som depende das configurações do Windows. Confira a audibilidade no local de operação. Não há alarme sonoro no modo terminal, sem leitura ou sem ingrediente válido.
+
+## Lotes e histórico
+
+1. Selecione um ingrediente e aguarde uma temperatura válida. Clique em **Iniciar lote** e digite o código da produção.
+2. O ingrediente e seus limites ficam fixos nesse canal até o fim do lote. Outros canais podem acompanhar lotes independentes.
+3. Clique em **Finalizar** e confirme. O arquivo `logs/tm01/lotes.csv` do primeiro aparelho, por exemplo, registra início, encerramento, duração, tempo ideal acumulado e máxima. A unidade do resumo é a do ingrediente. Os horários dos eventos permitem consultar as leituras do período.
+4. Use **Histórico** para alternar entre leituras e lotes, escolher o arquivo e buscar por texto. A lista mostra primeiro os registros mais recentes, em páginas de 100 linhas. **Atualizar** inclui novas gravações.
+
+O fechamento normal com lotes abertos registra uma interrupção após confirmação. Se houver queda de energia ou encerramento forçado, o evento de início pode ficar sem encerramento. Lotes não são retomados automaticamente.
 
 ## Ingredientes
 
