@@ -9,7 +9,7 @@ UNIT_MAP = {"01": "°C", "02": "°F"}
 
 def try_parse_window(w: bytes) -> Reading | None:
     """Parse exactly 16 bytes. Returns None if they do not look like a frame."""
-    if len(w) != FRAME_LEN:
+    if len(w) != FRAME_LEN or w[0] != 2 or w[-1] != 13:
         return None
     if w[1:2] != b"4":  # D14
         return None
@@ -35,7 +35,7 @@ def try_parse_window(w: bytes) -> Reading | None:
 
 def is_open_probe(w: bytes) -> bool:
     """Quadro de canal sem sensor: últimos 4 dígitos vêm como 0x18."""
-    return (len(w) == FRAME_LEN and w[1:2] == b"4"
+    return (len(w) == FRAME_LEN and w[0] == 2 and w[-1] == 13 and w[1:2] == b"4"
             and w[2:3] in (b"1", b"2", b"3", b"4")
             and w[11:15] == b"\x18\x18\x18\x18")
 
@@ -48,14 +48,19 @@ class FrameParser:
         self.dropped = 0
 
     def feed(self, data: bytes) -> list[Reading]:
+        return [r for _, r in self.events(data) if r is not None]
+
+    def events(self, data: bytes) -> list[tuple[int, Reading | None]]:
+        """None indica uma sonda aberta, na ordem em que chegou."""
         self.buf += data
-        out: list[Reading] = []
+        out = []
         while len(self.buf) >= FRAME_LEN:
             r = try_parse_window(bytes(self.buf[:FRAME_LEN]))
             if r is not None:
-                out.append(r)
+                out.append((r.channel, r))
                 del self.buf[:FRAME_LEN]
             elif is_open_probe(bytes(self.buf[:FRAME_LEN])):
+                out.append((int(self.buf[2:3]), None))
                 del self.buf[:FRAME_LEN]
             else:
                 del self.buf[0]

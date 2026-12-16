@@ -35,10 +35,31 @@ class Reading:
     decimals: int
 
 
-@dataclass
+@dataclass(frozen=True)
 class Snap:
     value: float | None  # None = no data / stale
     unit: str
     decimals: int
     age: float | None  # seconds since this channel's last frame
+    ingredient: str = ""
+    opened: bool = False
+
+
+@dataclass(frozen=True)
+class DeviceConfig:
+    id: str
+    name: str
+    port: str
+    enabled: bool = True
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    device: DeviceConfig
+    channels: dict[int, Snap]
+    connected: bool
+    error: str
+    frames: int
+    dropped: int
+    last_frame: str
 

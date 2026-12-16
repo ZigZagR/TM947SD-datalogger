@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "devices": [
+    {"id": "tm01", "name": "Panela 01", "port": "COM3", "enabled": true},
+    {"id": "tm02", "name": "Panela 02", "port": "COM4", "enabled": true}
+  ],
+  "log_interval": 10,
+  "xlsx_every": 60,
+  "stale": 10
+}
