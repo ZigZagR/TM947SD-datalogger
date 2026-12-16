@@ -1,10 +1,11 @@
 import http.client
 import json
+import math
 import time
 import unittest
 from unittest.mock import patch
 
-from tm947sd.mobile import MobileServer
+from tm947sd.mobile import MobileServer, recent_points
 from tm947sd.models import DeviceConfig, Ingredient, Snap, Snapshot
 from tm947sd.process import Process
 
@@ -18,7 +19,12 @@ def publish(server):
     processes = {}
     for ch, sample in samples.items():
         p = processes[spec.id, ch] = Process()
-        p.update(time.monotonic(), sample, ing if sample.ingredient else None)
+        now = time.monotonic()
+        if sample.value is not None:
+            for age in range(60, 0, -1):
+                v = sample.value - (age/60) * (0, 2, 8, -6)[ch] + .45*math.sin(age/4) + .12*math.sin(age)
+                p.update(now-age, Snap(v, "°C", 1, 0, ing.name), ing)
+        p.update(now, sample, ing if sample.ingredient else None)
         if ch == 1:
             p.lot = "A-012"
     server.publish([view], processes, True)
@@ -62,6 +68,11 @@ class MobileTests(unittest.TestCase):
             MobileServer("0.0.0.0")
         with self.assertRaises(ValueError):
             MobileServer("8.8.8.8")
+
+    def test_sparkline(self):
+        self.assertEqual(recent_points([]), [])
+        self.assertEqual(recent_points([(0, 1), (66, 2), (68, 3)]), [2, None, 3])
+        self.assertEqual(recent_points([(0, 2), (.2, None), (.5, 3), (1.1, 4)]), [2, None])
 
     def test_qr(self):
         import tkinter as tk

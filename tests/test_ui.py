@@ -36,15 +36,25 @@ class DashboardTests(unittest.TestCase):
             raise
         self.addCleanup(dashboard.root.destroy)
         dashboard.root.withdraw()
+        with patch("tm947sd.gui.subprocess.Popen") as spawn:
+            dashboard.open_simulator()
+            command = spawn.call_args.args[0]
+            self.assertIn("--simulate", command)
+            self.assertEqual(command[command.index("--devices")+1], "2")
+            self.assertNotIn("--port", command)
         dashboard.tick()
         dashboard.root.update()
         self.assertEqual(len(dashboard.panels), 2)
         card = dashboard.panels["tm01"].cards[1]
-        card.combo.current(1)
+        card.combo.current(2)
         card.combo.event_generate("<<ComboboxSelected>>")
         dashboard.root.update()
         self.assertTrue(manager.devices["tm01"].selected[1])
-        self.assertFalse(manager.devices["tm02"].selected[1])
+        self.assertEqual(manager.devices["tm02"].selected[1], "Cera · demo")
+        card.mode.set("Atenção")
+        card.mode.event_generate("<<ComboboxSelected>>")
+        self.assertEqual(manager.source.get("tm01", 1)[1], "Atenção")
+        self.assertEqual(manager.source.get("tm02", 1)[1], "Ciclo")
         dashboard.rebuild("tm01")
         self.assertEqual(len(dashboard.panels), 1)
         self.assertEqual(len(dashboard.panels["tm01"].cards), 4)

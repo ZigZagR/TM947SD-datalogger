@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
+import subprocess
+import sys
 import threading
 import time
 import tkinter as tk
@@ -19,6 +22,7 @@ from .mobile import MobileServer, interfaces
 from .process import Process, WINDOW, clock
 from .models import CHANNELS, DeviceConfig, Ingredient, Snap, Snapshot
 from .storage import Recorder
+from .simulator import DEMO, MODES
 
 BG = "#0D1625"
 PANEL = "#19283B"
@@ -162,6 +166,18 @@ class Panel(tk.Frame):
             if spec.names[ch-1]:
                 card.title.configure(text=f"T{ch} · {spec.names[ch-1]}")
             card.combo.configure(values=[NO_INGREDIENT_LABEL, *app.catalog])
+            if app.simulated:
+                controls = app.manager.source
+                mode = ttk.Combobox(card, state="readonly", values=MODES, width=14)
+                mode.set(controls.get(spec.id, ch)[1])
+                mode.pack(before=card.lot_button, fill="x", pady=(5, 0))
+                mode.bind("<MouseWheel>", lambda _: "break")
+                mode.bind("<<ComboboxSelected>>", lambda event, c=ch:
+                          app.scenario(spec.id, c, event.widget.get()))
+                card.mode = mode
+                if ch not in controls.channels:
+                    mode.set("Canal inativo")
+                    mode.configure(state="disabled")
             card.grid(row=(ch-1)//2, column=(ch-1)%2, sticky="nsew", padx=3, pady=3)
             self.cards[ch] = card
         self.footer = label(self, color=MUTED, anchor="w", justify="left", wraplength=460)
@@ -187,6 +203,8 @@ class Dashboard:
         self.simulated = args.simulate
         self.path = Path(args.ingredients)
         self.catalog: dict[str, Ingredient] = {}
+        if self.simulated:
+            self.catalog[DEMO.name] = DEMO
         self.panels: dict[str, Panel] = {}
         self.processes: dict[tuple[str, int], Process] = {}
         self.focus = None
@@ -196,7 +214,7 @@ class Dashboard:
         icon = Path(__file__).with_name("TM947SD.ico")
         if icon.exists():
             root.iconbitmap(str(icon))
-        root.title("TM947SD · Monitoramento 2.2")
+        root.title("TM947SD · Simulador 2.3" if args.simulate else "TM947SD · Monitoramento 2.3")
         root.configure(bg=BG)
         root.geometry(f"{min(1320, root.winfo_screenwidth()-40)}x{min(850, root.winfo_screenheight()-90)}")
         root.minsize(700, 400)
@@ -221,6 +239,8 @@ class Dashboard:
         footer = tk.Frame(root, bg=BG)
         footer.pack(side="bottom", fill="x", padx=16, pady=10)
         button(footer, "Recarregar ingredientes", self.reload).pack(side="right")
+        if not self.simulated:
+            button(footer, "Simulador", self.open_simulator).pack(side="right", padx=6)
         self.overview = label(footer, anchor="w", bold=True)
         self.overview.pack(fill="x")
         self.notice = label(footer, color=MUTED, anchor="w")
@@ -238,6 +258,26 @@ class Dashboard:
         self.columns = 0
         self.reload(initial=True)
         self.rebuild()
+
+    def open_simulator(self):
+        cmd = [sys.executable]
+        env = os.environ.copy()
+        if getattr(sys, "frozen", False):
+            env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+            cmd.extend(["--data-dir", str(Path.cwd())])
+        else:
+            cmd.append(str(Path(__file__).resolve().parent.parent / "tm947sd_logger.py"))
+        try:
+            subprocess.Popen([*cmd, "run", "--gui", "--simulate", "--devices", "2",
+                              "--ingredients", str(self.path), "--outdir", str(self.recorder.root)], env=env)
+        except OSError as exc:
+            messagebox.showerror("Simulador", str(exc), parent=self.root)
+
+    def scenario(self, key, channel, mode=None):
+        process = self.processes.get((key, channel))
+        name = self.manager.devices[key].selected[channel]
+        ingredient = process.ingredient if process and process.lot else self.catalog.get(name)
+        self.manager.source.configure(key, channel, ingredient, mode)
 
     def mobile_settings(self):
         if self.mobile_dialog and self.mobile_dialog.winfo_exists():
@@ -321,12 +361,17 @@ class Dashboard:
         try:
             self.manager.select(key, channel, name)
             self.processes.pop((key, channel), None)
+            if self.simulated:
+                self.scenario(key, channel)
         except OSError as exc:
             self.rebuild(self.focus)
             messagebox.showerror("Não foi possível salvar", str(exc), parent=self.root)
 
     def reload(self, initial=False):
         try:
+            if self.simulated and initial and not self.path.exists():
+                self.notice.configure(text="Cera · demo   ·   Escolha um cenário abaixo do ingrediente")
+                return
             if initial and self.path == Path(DEFAULT_INGREDIENTS_XLSX) and not self.path.exists():
                 create_sample_ingredients_xlsx(self.path)
             catalog = load_ingredients_xlsx(self.path)
@@ -334,11 +379,19 @@ class Dashboard:
             logging.exception("Falha ao carregar catálogo")
             self.notice.configure(text=f"Catálogo mantido · {exc}", fg="#FFB5A8")
             return
+        if self.simulated:
+            catalog = {DEMO.name: DEMO, **{k: v for k, v in catalog.items() if k != DEMO.name}}
         if self.catalog and not catalog:
             self.notice.configure(text="Planilha vazia · catálogo anterior mantido", fg="#FFB5A8")
             return
         self.catalog = catalog
-        self.notice.configure(text=f"{len(catalog)} ingredientes  ·  {self.path.name}", fg=MUTED)
+        if self.simulated:
+            for key in self.manager.devices:
+                for channel in CHANNELS:
+                    self.scenario(key, channel)
+        notice = ("Escolha um cenário abaixo de cada ingrediente" if self.simulated
+                  else f"{len(catalog)} ingredientes  ·  {self.path.name}")
+        self.notice.configure(text=notice, fg=MUTED)
         missing = {name for spec in self.manager.config.devices for name in spec.ingredients
                    if name and name not in catalog}
         if missing:
@@ -411,6 +464,8 @@ class Dashboard:
                 else:
                     new = cfg if spec else cfg.add(name.get(), port.get())
                     device = spec or new.devices[-1]
+                    if self.simulated and spec is None:
+                        device = replace(device, ingredients=(DEMO.name,) * 4)
                     new = new.edit(replace(device, name=name.get().strip(), port=port.get().strip(),
                                            enabled=enabled.get(), names=tuple(n.get().strip() for n in names)))
                 self.manager.apply(new)
@@ -456,6 +511,8 @@ class Dashboard:
                 messagebox.showerror("Registro de lote", str(exc), parent=self.root)
                 return
             raise
+        if self.simulated:
+            self.scenario(key, ch)
         if key in self.panels:
             self.panels[key].cards[ch].combo.configure(state="disabled" if p.lot else "readonly")
 

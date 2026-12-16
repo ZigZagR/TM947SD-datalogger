@@ -1,7 +1,7 @@
 [Setup]
 AppId=TM947SD.Datalogger
 AppName=TM947SD Monitor
-AppVersion=2.2.0
+AppVersion=2.3.0
 DefaultDirName={localappdata}\Programs\TM947SD
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible

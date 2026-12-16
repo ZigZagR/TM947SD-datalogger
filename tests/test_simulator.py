@@ -5,11 +5,35 @@ from threading import Event
 
 from tm947sd.config import Config
 from tm947sd.manager import Manager
-from tm947sd.simulator import simulate
+from tm947sd.simulator import DEMO, MODES, Simulation, simulate, temperature
+from tm947sd.ingredients import classify_temp
 from tm947sd.protocol import FrameParser
 
 
 class SimulationTests(unittest.TestCase):
+    def test_profiles(self):
+        phases = {classify_temp(temperature(DEMO, "Ciclo", t, 1, 1), "°C", DEMO).code
+                  for t in range(120)}
+        self.assertEqual(phases, {"DESLIGADO", "FRIO", "OK", "ATENCAO"})
+        expected = ["DESLIGADO", "FRIO", "OK", "ATENCAO", "MUITO_QUENTE", "QUEIMADO"]
+        for mode, code in zip(MODES[1:-1], expected):
+            self.assertEqual(classify_temp(temperature(DEMO, mode, 0, 1, 1), "°C", DEMO).code, code)
+
+    def test_controlled_stream(self):
+        control = Simulation()
+        device = Config().add("A", "SIM1").devices[0]
+        control.configure(device.id, 1, DEMO, "Sem sensor")
+        control.configure(device.id, 2, DEMO, "Muito quente")
+        self.assertEqual(control.get("tm02", 2)[1], "Ciclo")
+        parser = FrameParser()
+        events = {}
+        for chunk in control(device, Event()):
+            events.update(parser.events(chunk))
+            if len(events) == 4:
+                break
+        self.assertIsNone(events[1])
+        self.assertEqual(classify_temp(events[2].value, events[2].unit, DEMO).code, "MUITO_QUENTE")
+
     def test_sixteen_channels(self):
         cfg = Config()
         for i in range(4):

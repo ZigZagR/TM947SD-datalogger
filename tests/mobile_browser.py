@@ -23,6 +23,10 @@ def run():
             assert page.get_by_text("Muito quente", exact=True).count() == 1
             assert page.get_by_text("Lote A-012", exact=True).count() == 1
             assert page.get_by_text("Sem sensor", exact=True).count() == 1
+            assert page.locator("article svg.chart").count() == 3
+            colors = page.locator("article .band").evaluate_all(
+                "items => items.map(el => getComputedStyle(el).color)")
+            assert len(set(colors)) == 4
             assert "#" not in page.url
             for w in (320, 390, 768):
                 page.set_viewport_size({"width": w, "height": 844})

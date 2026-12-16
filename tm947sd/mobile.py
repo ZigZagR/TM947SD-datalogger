@@ -28,6 +28,21 @@ def interfaces() -> list[str]:
     return sorted({info[4][0] for info in addresses if local(info[4][0])})
 
 
+def recent_points(points):
+    """Uma amostra por segundo, com lacunas explícitas para dados indisponíveis."""
+    if not points:
+        return []
+    end = points[-1][0]
+    samples = {}
+    for stamp, value in reversed(points):
+        age = int(end - stamp)
+        if age >= 60:
+            break
+        if age not in samples or value is None:
+            samples[age] = value
+    return [samples.get(age) for age in range(max(samples), -1, -1)]
+
+
 class MobileServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
@@ -69,7 +84,7 @@ class MobileServer(ThreadingHTTPServer):
                 channels.append(dict(channel=ch, name=view.device.names[ch-1], value=s.value,
                                      decimals=s.decimals, unit=s.unit, ingredient=s.ingredient,
                                      band=code, lot=p.lot, ideal=clock(p.streak), trend=p.trend(),
-                                     peak=p.peak, peakUnit=p.unit))
+                                     peak=p.peak, peakUnit=p.unit, history=recent_points(p.points)))
             devices.append(dict(id=view.device.id, name=view.device.name, connected=view.connected,
                                 last=view.last_frame, channels=channels))
         data = dict(simulated=simulated, devices=devices, time=time.strftime("%H:%M:%S"))

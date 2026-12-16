@@ -22,7 +22,7 @@ from .manager import Manager
 from .instance import AlreadyRunning, exclusive
 from .models import CHANNELS, DeviceConfig, Reading
 from .protocol import FrameParser
-from .simulator import simulate
+from .simulator import DEMO, Simulation, simulate
 from .storage import Recorder
 
 
@@ -42,7 +42,8 @@ def setup(args: argparse.Namespace) -> Manager:
         cfg = Config()
         for i in range(1, args.devices + 1):
             cfg = cfg.add(f"Simulador {i:02d}", f"SIM{i}")
-        source = partial(simulate, channels=channels(args), faults=args.sim_faults)
+        cfg = replace(cfg, devices=tuple(replace(d, ingredients=(DEMO.name,) * 4) for d in cfg.devices))
+        source = Simulation(channels(args), args.sim_faults)
     else:
         if args.devices != 1 or args.sim_faults:
             raise ValueError("--devices e --sim-faults exigem --simulate")

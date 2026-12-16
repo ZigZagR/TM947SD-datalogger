@@ -1,4 +1,4 @@
-# TM947SD Datalogger v2.2
+# TM947SD Datalogger v2.3
 
 Monitor local para um ou mais termômetros Lutron TM947SD. Cada aparelho usa uma porta serial própria e fornece até quatro canais simultâneos. O programa exibe as leituras, classifica as temperaturas por ingrediente e grava históricos diários em CSV e Excel.
 
@@ -11,6 +11,12 @@ Quando estiver com os binários da versão, escolha uma das opções. Ambas func
 
 Se existir o projeto em `%USERPROFILE%\Termometro` com o arquivo `tm947sd_logger.py`, o executável usa essa pasta para os dados. Nos demais computadores usa `%LOCALAPPDATA%\TM947SD\Dados`. Para escolher outra pasta, execute `.\TM947SD.exe --data-dir "D:\Dados do monitor"`. O desinstalador preserva esses dados. Feche o monitor antes de atualizar. Os binários não possuem assinatura digital.
 
+## Testar sem termômetro
+
+Clique em **Simulador** no rodapé do monitor para abrir dois aparelhos virtuais em uma janela própria. Cada canal começa com **Cera · demo**, um ingrediente fictício de teste, e percorre um ciclo de dois minutos com aquecimento, manutenção, breve passagem por atenção e resfriamento. Os canais começam em fases distintas.
+
+O segundo seletor de cada canal permite escolher **Ambiente**, **Frio**, **Ideal**, **Atenção**, **Muito quente**, **Queimado** ou **Sem sensor**. Volte a **Ciclo** para retomar a variação automática. As temperaturas se adaptam aos limites do ingrediente selecionado. Se o ingrediente não tiver limite ambiente, a temperatura baixa aparece como Frio. Os cenários de alarme acionam o som no computador. As escolhas de simulação são temporárias e os registros ficam em `logs/simulacao/`.
+
 ## Acesso pelo celular
 
 1. Conecte o celular à mesma rede privada do computador. Mantenha o monitor aberto.
@@ -18,7 +24,7 @@ Se existir o projeto em `%USERPROFILE%\Termometro` com o arquivo `tm947sd_logger
 3. Escaneie o QR Code com a câmera do celular. Também é possível usar **Copiar link**. Fechar a janela do QR Code mantém o compartilhamento ativo. A tela atualiza a cada 1,5 segundo. Se a comunicação falhar, as leituras saem da tela.
 4. Para revogar os links de todos os celulares, clique em **Celular → Desativar** ou encerre o programa. Ao ativar novamente será gerado outro link.
 
-O recurso começa desligado. A página mostra os canais ativos, ingredientes, lotes, tempo ideal, tendência, máximas e alertas. O celular não altera configurações nem silencia alarmes. Os sons continuam no computador.
+O recurso começa desligado. Para visualizar a demonstração pelo celular, ative-o na janela do simulador. Cada cartão exibe até 60 segundos de histórico e combina texto e cor. Azul indica frio, verde indica ideal, amarelo indica atenção, coral indica muito quente e rosa indica queimado. Canais sem leitura têm bordas tracejadas. A página também mostra lote, tempo ideal, tendência e máxima. O celular não altera configurações nem silencia alarmes. Os sons continuam no computador.
 
 Use somente em rede confiável. O link contém uma chave temporária e a conexão HTTP não é criptografada. Quem obtiver o link e alcançar o computador pela rede pode ver os dados. Não publique o link, não encaminhe portas no roteador e não habilite acesso em redes públicas. O programa não altera regras de firewall. O isolamento de clientes Wi-Fi ou o firewall podem impedir a conexão.
 

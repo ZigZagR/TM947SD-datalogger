@@ -5,31 +5,54 @@
 <meta name="theme-color" content="#0d1625">
 <title>TM947SD · Monitor</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0d1625;color:#f4f8ff;font:15px system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main{max-width:960px;margin:auto;padding:0 16px 24px}
-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:20px 0 15px;border-bottom:1px solid #34465d}
-strong{letter-spacing:.04em;font-size:19px}strong:before{content:"";display:inline-block;width:8px;height:17px;border-radius:6px;background:#63e6ca;margin-right:7px;vertical-align:-1px}
-#status{font-size:13px;color:#63e6ca}#status.off{color:#ffbe99}
-#summary{margin:18px 0;color:#b0c2d8}#summary.alert{color:#ffab98}
-h2{margin:26px 0 4px;font-size:19px;overflow-wrap:anywhere}
-small,footer{font-size:12px;color:#b0c2d8}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:13px}
-article{background:#19283b;border-radius:14px;border:1px solid #2b4057;overflow:hidden;padding:13px;overflow-wrap:anywhere}
-article.hot{background:#3c2028;border-color:#fd977f}
-h3{font-size:13px;margin:0;color:#d6e1ef}
-.value{font-size:clamp(24px,6.7vw,36px);letter-spacing:-.05em;font-weight:650;margin:8px 0}
-.band{font-weight:650;font-size:13px;color:#bbcee1}
-.OK{color:#63e6ca}.FRIO{color:#80c8ff}.ATENCAO{color:#ffce71}.MUITO_QUENTE,.QUEIMADO{color:#ffab98}
-p{margin:10px 0 6px;line-height:1.45;font-size:14px}
-small{display:block;line-height:1.65}footer{padding-top:26px}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--muted:#a3b4c9;--mint:#63e6ca}
+body{margin:0;background:#0d1625;color:#f4f8ff;font:15px "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1024px;margin:auto;padding:0 16px 24px}
+header,.row,.metric,.line,.device,#summary{display:flex;align-items:center;justify-content:space-between;gap:6px}
+header{padding:20px 0 14px;border-bottom:1px solid #27384d}
+strong{display:flex;align-items:center;gap:9px;font-size:19px;letter-spacing:.03em}
+#status{color:var(--mint);font-weight:600;font-size:13px}
+#status.off,#summary.alert{color:#ffab98}
+#summary{padding:14px 0 2px;justify-content:flex-start;gap:9px;font-size:13px;color:var(--muted)}
+#summary span{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:#19283b}
+#summary .alert{color:#ffb1a4;background:#412933}
+.device{margin:23px 0 3px;align-items:baseline}
+h2{margin:0;font-size:19px;overflow-wrap:anywhere}
+.connection{font-size:12px;color:var(--mint);white-space:nowrap}
+.connection.off{color:var(--muted)}
+.connection:before,.band:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:2px}
+small,footer{font-size:12px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:14px}
+article{--tone:173,190,209;--accent:rgb(var(--tone));position:relative;display:flex;flex-direction:column;
+ background:linear-gradient(155deg,rgba(var(--tone),.115),rgba(var(--tone),.018) 76%),#131f30;
+ border-radius:16px;border:1px solid rgba(var(--tone),.27);overflow:hidden;padding:14px;overflow-wrap:anywhere}
+.OK{--tone:93,230,185}.FRIO{--tone:111,188,255}.ATENCAO{--tone:255,205,92}
+.MUITO_QUENTE{--tone:255,137,110}.QUEIMADO{--tone:255,97,144;background-color:#291727}
+.SEM_SENSOR,.SEM_DADOS{background:#131e2d;border-style:dashed;--tone:158,173,193}
+h3{font-size:13px;font-weight:600;margin:0;color:#e1eaf6;line-height:1.45}
+.channel{color:var(--accent);margin-right:7px;font-weight:750}
+.value{font-size:clamp(26px,7.8vw,38px);letter-spacing:-.045em;font-weight:650;margin:8px 0 7px}
+.band{align-self:flex-start;display:inline-block;color:var(--accent);background:rgba(var(--tone),.13);padding:4px 9px;border-radius:20px;font-weight:650;font-size:12px}
+.chart{height:42px;width:100%;display:block;margin:12px 0;color:var(--accent)}
+.empty{display:grid;place-items:center;color:var(--muted);font-size:12px;border-bottom:1px dashed #405067}
+p{margin:0 0 8px;font-size:14px;font-weight:600}
+.lot{display:block;margin-top:3px;font-weight:400}
+.metrics{margin-top:auto;border-top:1px solid rgba(var(--tone),.16);padding-top:8px}
+.metric{color:#dbe7f6;font-size:12px;line-height:1.95;flex-wrap:wrap}
+.trend{color:var(--accent);font-weight:600;font-size:12px;margin-bottom:8px}
+footer{text-align:center;line-height:1.7;padding-top:22px}
 @media(min-width:740px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(max-width:329px){.grid{grid-template-columns:1fr}}
+@media(max-width:370px){main{padding:0 10px 16px}article{padding:10px}.grid{gap:8px}.metric,.metric small{font-size:11px}#summary span{padding:6px}}
+@media(max-width:315px){.grid{grid-template-columns:1fr}header,#summary{flex-wrap:wrap}}
 </style>
 <main>
-<header><strong>TM947SD</strong><span id="status" role="status">Conectando…</span></header>
+<header>
+<strong><svg width="26" height="30" viewBox="0 0 26 30" fill="none" stroke="#63e6ca" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 17V6a4 4 0 0 1 8 0v11a6.5 6.5 0 1 1-8 0Z M10 11v11 M19 6h5m-5 5h3m-3 5h5"/><circle cx="10" cy="22" r="2" fill="#63e6ca"/></svg>TM947SD</strong>
+<span id="status" role="status">Conectando…</span></header>
 <div id="summary" role="alert"></div>
 <div id="meters"></div>
-<footer>Somente leitura · Alarmes sonoros no computador</footer>
+<footer>Somente leitura · Alarmes sonoros no computador<br>Gráficos dos últimos 60 segundos</footer>
 </main>
 <script>
 const statusEl=document.querySelector('#status'), summary=document.querySelector('#summary'), meters=document.querySelector('#meters');
@@ -44,32 +67,79 @@ function clear(message){
   summary.className='alert';summary.textContent=message
 }
 function degrees(v,n,u){return v==null?'—':v.toFixed(n).replace('.',',')+' '+u}
+function plot(panel,values){
+  const valid=values.filter(v=>v!=null);
+  if(!valid.length){node(panel,'div','Sem leitura','chart empty');return}
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 150 42');
+  svg.setAttribute('preserveAspectRatio','none');
+  svg.setAttribute('class','chart');
+  svg.setAttribute('aria-hidden','true');
+  panel.append(svg);
+  const low=Math.min(...valid),high=Math.max(...valid),mid=(low+high)/2;
+  const scale=31/Math.max(2,high-low);
+  const coords=values.map((v,i)=>v==null?null:[146-(values.length-1-i)*142/59,21-(v-mid)*scale]);
+  function shape(tag,attrs){
+    const element=document.createElementNS(svg.namespaceURI,tag);
+    for(const [k,v] of Object.entries(attrs))element.setAttribute(k,v);
+    svg.append(element)
+  }
+  shape('path',{d:'M0 21 H150',stroke:'currentColor',opacity:'.24','stroke-dasharray':'3 4'});
+  let line=[];
+  for(const point of [...coords,null]){
+    if(point){line.push(point);continue}
+    if(line.length>1){
+      const d='M'+line.join(' L');
+      shape('path',{d:d+' V42 H'+line[0][0]+' Z',fill:'currentColor',opacity:'.09'});
+      shape('path',{d,stroke:'currentColor','stroke-width':2,'stroke-linejoin':'round',fill:'none'})
+    }
+    line=[]
+  }
+  const end=coords[coords.length-1];
+  if(end)shape('circle',{cx:end[0],cy:end[1],r:3,fill:'currentColor'})
+}
+function metric(parent,key,value){
+  const row=node(parent,'div','','metric');
+  node(row,'small',key);
+  node(row,'span',value)
+}
 function draw(data){
   const fragment=document.createDocumentFragment();
-  let active=0,alarms=0;
+  let active=0,alarms=0,ideal=0;
   for(const d of data.devices){
-    node(fragment,'h2',d.name);
-    node(fragment,'small',d.id+'  ·  '+(d.connected?'Conectado':'Sem dados')+'  ·  Última leitura '+(d.last||'—'));
+    const title=node(fragment,'div','','device');
+    node(title,'h2',d.name);
+    node(title,'span',d.connected?'Conectado':'Sem dados',d.connected?'connection':'connection off');
+    node(fragment,'small',d.id+'  ·  Última leitura '+(d.last||'—'));
     const grid=node(fragment,'div','','grid');
     for(const c of d.channels){
-      const hot=['MUITO_QUENTE','QUEIMADO'].includes(c.band);
-      if(hot)alarms++;
+      if(['MUITO_QUENTE','QUEIMADO'].includes(c.band))alarms++;
+      if(c.band==='OK')ideal++;
       if(c.value!=null)active++;
-      const panel=node(grid,'article','',hot?'hot':'');
-      node(panel,'h3','T'+c.channel+(c.name?' · '+c.name:''));
+      const panel=node(grid,'article','',c.band);
+      const heading=node(panel,'h3','');
+      node(heading,'span','T'+c.channel,'channel');
+      heading.append(c.name);
       node(panel,'div',degrees(c.value,c.decimals,c.unit),'value');
-      node(panel,'div',labels[c.band]||'—','band '+c.band);
-      if(c.ingredient)node(panel,'p',c.ingredient);
-      if(c.lot)node(panel,'small','Lote '+c.lot);
-      node(panel,'small','Ideal '+c.ideal);
-      node(panel,'small','Máx. '+degrees(c.peak,1,c.peakUnit));
-      if(c.trend!=='—')node(panel,'small',c.trend);
+      node(panel,'div',labels[c.band]||'—','band');
+      plot(panel,c.history);
+      if(c.ingredient||c.lot){
+        const caption=node(panel,'p',c.ingredient);
+        if(c.lot)node(caption,'small','Lote '+c.lot,'lot')
+      }
+      if(c.trend!=='—')node(panel,'div',c.trend,'trend');
+      const stats=node(panel,'div','','metrics');
+      metric(stats,'Tempo ideal',c.ingredient?c.ideal:'—');
+      metric(stats,'Máxima',degrees(c.peak,1,c.peakUnit))
     }
   }
   meters.replaceChildren(fragment);
   statusEl.className='';statusEl.textContent=(data.simulated?'Simulação':'Ao vivo')+' · '+data.time;
-  summary.className=alarms?'alert':'';
-  summary.textContent=data.devices.length?active+(active===1?' sensor ativo':' sensores ativos')+'  ·  '+(alarms?alarms+' em alarme':'Sem alarmes'):'Nenhum aparelho ativo'
+  summary.replaceChildren();summary.className='';
+  if(!data.devices.length){summary.textContent='Nenhum aparelho ativo';return}
+  node(summary,'span',active+(active===1?' ativo':' ativos'));
+  node(summary,'span',ideal+' na faixa');
+  node(summary,'span',alarms?alarms+' em alarme':'Sem alarmes',alarms?'alert':'')
 }
 let busy=false;
 async function refresh(){
