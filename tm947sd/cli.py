@@ -225,5 +225,3 @@ def main() -> None:
         args.func(args)
     except (OSError, ValueError, ImportError) as exc:
         parser.error(str(exc))
-
-

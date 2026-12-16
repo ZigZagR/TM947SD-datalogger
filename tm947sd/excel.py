@@ -158,4 +158,3 @@ def export_xlsx(csv_path: Path, label: str = "") -> Path:
         wb.close()
         tmp.unlink(missing_ok=True)
     return out
-

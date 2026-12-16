@@ -62,4 +62,3 @@ class Snapshot:
     frames: int
     dropped: int
     last_frame: str
-

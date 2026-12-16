@@ -75,5 +75,3 @@ def encode_frame(channel: int, value: float, unit_code: str = "01") -> bytes:
     pol = b"1" if value < 0 else b"0"
     return (b"\x02" + b"4" + str(channel).encode() + unit_code.encode()
             + pol + str(decimals).encode() + digits.encode() + b"\x0d")
-
-
