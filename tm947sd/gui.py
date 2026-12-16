@@ -178,6 +178,9 @@ class Dashboard:
             logging.exception("Falha ao carregar catálogo")
             self.notice.configure(text=f"Catálogo mantido · {exc}", fg="#FFB5A8")
             return
+        if self.catalog and not catalog:
+            self.notice.configure(text="Planilha vazia · catálogo anterior mantido", fg="#FFB5A8")
+            return
         self.catalog = catalog
         self.notice.configure(text=f"{len(catalog)} ingredientes  ·  {self.path.name}", fg=MUTED)
         for device in self.manager.devices.values():

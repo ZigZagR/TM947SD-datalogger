@@ -113,9 +113,10 @@ def cmd_run(args: argparse.Namespace) -> None:
     finally:
         if timer:
             timer.cancel()
-        if recorder.scheduler.ident is not None:
-            recorder.close()
+        recorder.stop.set()
         manager.close()
+        if recorder.worker.ident is not None:
+            recorder.close()
         logging.shutdown()
 
 

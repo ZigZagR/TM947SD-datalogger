@@ -65,7 +65,8 @@ class Recorder:
 
     def close(self) -> None:
         self.stop.set()
-        self.scheduler.join()
+        if self.scheduler.ident is not None:
+            self.scheduler.join()
         with self.condition:
             self.enqueue()
             self.closing = True
@@ -131,12 +132,14 @@ class Recorder:
         while not self.stop.wait(max(0, min(tick, refresh) - time.monotonic())):
             now = time.monotonic()
             when = datetime.now()
-            if day != when.date() or now >= refresh:
+            if day != when.date():
                 self.enqueue()
                 day = when.date()
-                refresh = now + cfg.xlsx_every
             if now >= tick:
                 self.sample(when)
                 tick += cfg.log_interval
                 if tick <= now:
                     tick = now + cfg.log_interval
+            if now >= refresh:
+                self.enqueue()
+                refresh = now + cfg.xlsx_every

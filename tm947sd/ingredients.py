@@ -106,7 +106,7 @@ def load_ingredients_xlsx(path: Path) -> dict[str, Ingredient]:
     col_min = find_col("min", "minimo", "tmin", "tempmin")
     col_max = find_col("max", "maximo", "tmax", "tempmax")
     col_warn = find_col("atencao", "atencaomax", "alerta", "alertamax", "quente")
-    col_burn = find_col("queimado", "queimadomin", "critico", "muitoquentemax", "limitequeima")
+    col_burn = find_col("queimado", "queimando", "queimadomin", "critico", "muitoquentemax", "limitequeima")
     col_unit = find_col("unidade", "unit")
     col_notes = find_col("observacoes", "observacao", "obs", "notas", "detalhes")
 
@@ -119,7 +119,7 @@ def load_ingredients_xlsx(path: Path) -> dict[str, Ingredient]:
         return row[idx] if idx is not None and idx < len(row) else None
 
     catalog: dict[str, Ingredient] = {}
-    for row in rows[1:]:
+    for number, row in enumerate(rows[1:], 2):
         raw_name = cell(row, col_name)
         name = str(raw_name).strip() if raw_name is not None else ""
         if not name:
@@ -127,8 +127,8 @@ def load_ingredients_xlsx(path: Path) -> dict[str, Ingredient]:
 
         min_v = _to_float(cell(row, col_min))
         max_v = _to_float(cell(row, col_max))
-        if min_v is None or max_v is None:
-            continue
+        if min_v is None or max_v is None or not all(map(math.isfinite, (min_v, max_v))):
+            raise ValueError(f"Min ou Max inválido na linha {number}")
         if max_v < min_v:
             min_v, max_v = max_v, min_v
 
