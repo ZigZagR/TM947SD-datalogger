@@ -1,8 +1,28 @@
-# TM947SD Datalogger v2
+# TM947SD Datalogger v2.2
 
 Monitor local para um ou mais termômetros Lutron TM947SD. Cada aparelho usa uma porta serial própria e fornece até quatro canais simultâneos. O programa exibe as leituras, classifica as temperaturas por ingrediente e grava históricos diários em CSV e Excel.
 
-## Instalação no Windows
+## Windows x64
+
+Quando estiver com os binários da versão, escolha uma das opções. Ambas funcionam sem instalar Python.
+
+- **TM947SD-Setup.exe** instala para o usuário atual, com atalho no menu Iniciar. A criação do atalho na Área de Trabalho e a abertura ao entrar no Windows são opcionais. A inicialização automática vem desmarcada.
+- **TM947SD.exe** abre diretamente a janela. Para simular, execute `.\TM947SD.exe run --gui --simulate --devices 2` no PowerShell.
+
+Se existir o projeto em `%USERPROFILE%\Termometro` com o arquivo `tm947sd_logger.py`, o executável usa essa pasta para os dados. Nos demais computadores usa `%LOCALAPPDATA%\TM947SD\Dados`. Para escolher outra pasta, execute `.\TM947SD.exe --data-dir "D:\Dados do monitor"`. O desinstalador preserva esses dados. Feche o monitor antes de atualizar. Os binários não possuem assinatura digital.
+
+## Acesso pelo celular
+
+1. Conecte o celular à mesma rede privada do computador. Mantenha o monitor aberto.
+2. Clique em **Celular**, selecione o IPv4 do adaptador conectado à rede e clique em **Ativar**. Se o computador usa VPN ou adaptadores virtuais, confira o endereço correto com `ipconfig`.
+3. Escaneie o QR Code com a câmera do celular. Também é possível usar **Copiar link**. Fechar a janela do QR Code mantém o compartilhamento ativo. A tela atualiza a cada 1,5 segundo. Se a comunicação falhar, as leituras saem da tela.
+4. Para revogar os links de todos os celulares, clique em **Celular → Desativar** ou encerre o programa. Ao ativar novamente será gerado outro link.
+
+O recurso começa desligado. A página mostra os canais ativos, ingredientes, lotes, tempo ideal, tendência, máximas e alertas. O celular não altera configurações nem silencia alarmes. Os sons continuam no computador.
+
+Use somente em rede confiável. O link contém uma chave temporária e a conexão HTTP não é criptografada. Quem obtiver o link e alcançar o computador pela rede pode ver os dados. Não publique o link, não encaminhe portas no roteador e não habilite acesso em redes públicas. O programa não altera regras de firewall. O isolamento de clientes Wi-Fi ou o firewall podem impedir a conexão.
+
+## Execução pelo código-fonte
 
 Use Python 3.9 ou superior com Tkinter. No PowerShell, na pasta do projeto, execute
 
@@ -107,5 +127,24 @@ python -m tests.soak
 Com `--sim-faults`, o primeiro simulador retira a sonda T1 entre 4 e 7 segundos, desconecta aos 10 segundos e reinicia o ciclo após a reconexão. Os outros continuam normalmente.
 
 O ensaio `tests.soak` dura oito horas, exige computador ativo e acompanha 16 canais, fila de exportação e gravação. O arquivo `logs/simulacao/estabilidade/<data-hora>/status.log` registra o progresso e o resultado **APROVADO** ou **REPROVADO**. Para uma verificação curta use `python -m tests.soak --seconds 75`.
+
+### Compilar no Windows
+
+O pacote foi testado com Python 3.15 x64, PyInstaller 6.22.3 e Inno Setup 6 com idioma Português do Brasil. Na raiz do projeto, com o Inno Setup instalado, execute no PowerShell
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt pyinstaller==6.22.3 pillow
+.\packaging\build.ps1
+```
+
+Os arquivos ficam em `dist/`, fora do Git. A compilação inclui o painel HTML, o ícone e as bibliotecas. O instalador inclui o modelo vazio e a licença. A planilha pessoal, os registros e o cadastro local ficam fora do pacote.
+
+Para testar a página móvel em três larguras usando o Edge instalado, execute
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install playwright
+.\.venv\Scripts\python.exe -m tests.mobile_browser
+```
 
 Para validar com dois aparelhos físicos, compare T1 de cada um com o respectivo visor, retire uma sonda, desconecte um adaptador e reconecte na mesma porta. Confira a continuidade do segundo histórico, a recuperação do primeiro e a liberação das portas ao fechar o programa.

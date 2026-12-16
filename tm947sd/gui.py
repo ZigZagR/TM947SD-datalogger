@@ -15,6 +15,7 @@ from .ingredients import (DEFAULT_INGREDIENTS_XLSX, NO_INGREDIENT_LABEL, classif
                           create_sample_ingredients_xlsx, load_ingredients_xlsx)
 from .manager import Manager
 from .history import History
+from .mobile import MobileServer, interfaces
 from .process import Process, WINDOW, clock
 from .models import CHANNELS, DeviceConfig, Ingredient, Snap, Snapshot
 from .storage import Recorder
@@ -189,11 +190,16 @@ class Dashboard:
         self.panels: dict[str, Panel] = {}
         self.processes: dict[tuple[str, int], Process] = {}
         self.focus = None
+        self.mobile = None
+        self.mobile_dialog = None
         self.root = root = tk.Tk()
-        root.title("TM947SD · Monitoramento")
+        icon = Path(__file__).with_name("TM947SD.ico")
+        if icon.exists():
+            root.iconbitmap(str(icon))
+        root.title("TM947SD · Monitoramento 2.2")
         root.configure(bg=BG)
         root.geometry(f"{min(1320, root.winfo_screenwidth()-40)}x{min(850, root.winfo_screenheight()-90)}")
-        root.minsize(600, 400)
+        root.minsize(700, 400)
         root.attributes("-fullscreen", args.fullscreen)
         root.protocol("WM_DELETE_WINDOW", self.request_close)
         root.bind("<F11>", self.fullscreen)
@@ -205,6 +211,8 @@ class Dashboard:
         button(bar, "+ Adicionar", self.edit, True).pack(side="right")
         button(bar, "Tela cheia", self.fullscreen).pack(side="right", padx=6)
         button(bar, "Histórico", lambda: History(root, recorder.root)).pack(side="right")
+        self.share = button(bar, "Celular", self.mobile_settings)
+        self.share.pack(side="right", padx=6)
         self.alarm_bar = tk.Frame(root, bg="#861F30", padx=10, pady=4)
         self.alarm_text = label(self.alarm_bar, bold=True, anchor="w", justify="left")
         self.mute_button = button(self.alarm_bar, "Silenciar", self.mute)
@@ -230,6 +238,81 @@ class Dashboard:
         self.columns = 0
         self.reload(initial=True)
         self.rebuild()
+
+    def mobile_settings(self):
+        if self.mobile_dialog and self.mobile_dialog.winfo_exists():
+            self.mobile_dialog.lift()
+            return
+        dialog = self.mobile_dialog = tk.Toplevel(self.root, bg=PANEL, padx=18, pady=16)
+        dialog.title("Acesso pelo celular")
+        dialog.transient(self.root)
+        label(dialog, "Monitor no celular", 15, bold=True).pack(anchor="w")
+        label(dialog, "Use a mesma rede Wi-Fi privada do computador. O acesso é somente "
+              "para leitura, por HTTP sem criptografia. Quem tiver o link na rede pode ver "
+              "as medições até você desativar.", wraplength=375, justify="left").pack(pady=8)
+        addresses = sorted(interfaces(), key=lambda ip: not ip.startswith("192.168."))
+        address = ttk.Combobox(dialog, values=addresses, state="readonly")
+        address.pack(fill="x")
+        if addresses:
+            address.current(0)
+        info = label(dialog, color=ACCENT, wraplength=370, justify="left")
+        info.pack(pady=6)
+        qr = tk.Label(dialog, bg=PANEL, bd=0)
+        qr.pack()
+        actions = tk.Frame(dialog, bg=PANEL)
+        actions.pack(fill="x", pady=(12, 0))
+
+        def copy():
+            if self.mobile:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(self.mobile.url)
+                info.configure(text="Link copiado. Compartilhe apenas com pessoas autorizadas.")
+
+        def draw():
+            if not self.mobile:
+                self.share.configure(text="Celular", fg=WHITE)
+                address.configure(state="readonly")
+                qr.configure(image="")
+                qr.image = None
+                info.configure(text="Selecione o IP da rede e ative para gerar o QR Code."
+                               if addresses else "Nenhuma rede privada encontrada. Conecte e reabra esta janela.")
+                toggle.configure(text="Ativar", state="normal" if addresses else "disabled")
+                copy_button.configure(state="disabled")
+                return
+            import qrcode
+            self.share.configure(text="Celular •", fg=ACCENT)
+            address.set(self.mobile.server_address[0])
+            address.configure(state="disabled")
+            toggle.configure(text="Desativar")
+            copy_button.configure(state="normal")
+            code = qrcode.QRCode(border=4)
+            code.add_data(self.mobile.url)
+            cells = code.get_matrix()
+            image = tk.PhotoImage(width=len(cells), height=len(cells))
+            image.put(" ".join("{" + " ".join("#000" if bit else "#fff" for bit in row)
+                               + "}" for row in cells))
+            qr.image = image.zoom(max(1, 260 // len(cells)))
+            qr.configure(image=qr.image)
+            info.configure(text="Escaneie o QR Code com a câmera. Fechar esta janela mantém o acesso ativo.")
+
+        def switch():
+            if self.mobile:
+                self.mobile.close()
+                self.mobile = None
+            else:
+                try:
+                    import qrcode
+                    self.mobile = MobileServer(address.get())
+                except (OSError, ImportError, ValueError) as exc:
+                    messagebox.showerror("Falha ao ativar acesso", str(exc), parent=dialog)
+                    return
+            draw()
+
+        toggle = button(actions, "Ativar", switch, True)
+        toggle.pack(side="left")
+        copy_button = button(actions, "Copiar link", copy)
+        copy_button.pack(side="right")
+        draw()
 
     def fullscreen(self, event=None):
         self.root.attributes("-fullscreen", not self.root.attributes("-fullscreen"))
@@ -412,6 +495,8 @@ class Dashboard:
             panel = self.panels.get(view.device.id)
             if panel:
                 panel.render(view)
+        if self.mobile:
+            self.mobile.publish(views, self.processes, self.simulated)
         if ring:
             self.root.bell()
         if alarms:
@@ -429,5 +514,10 @@ class Dashboard:
         self.root.after(400, self.tick)
 
     def run(self):
-        self.tick()
-        self.root.mainloop()
+        try:
+            self.tick()
+            self.root.mainloop()
+        finally:
+            if self.mobile:
+                self.mobile.close()
+                self.mobile = None
